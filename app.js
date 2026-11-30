@@ -502,6 +502,21 @@ function selectedVacationYear() {
   return vacationCalendarYear ?? Number(day().slice(0,4));
 }
 
+// Calendarios laborales oficiales de Madrid y fiestas locales publicadas de Daganzo.
+const daganzoHolidays = {
+  '2026-01-01':'Año Nuevo','2026-01-06':'Reyes','2026-04-02':'Jueves Santo',
+  '2026-04-03':'Viernes Santo','2026-05-01':'Fiesta del Trabajo','2026-05-02':'Día de la Comunidad de Madrid',
+  '2026-06-12':'Festivo local de Daganzo','2026-08-15':'Asunción de la Virgen',
+  '2026-09-07':'Festivo local de Daganzo','2026-10-12':'Fiesta Nacional de España',
+  '2026-11-02':'Traslado de Todos los Santos','2026-12-07':'Traslado del Día de la Constitución',
+  '2026-12-08':'Inmaculada Concepción','2026-12-25':'Navidad',
+  '2027-01-01':'Año Nuevo','2027-01-06':'Reyes','2027-03-19':'San José',
+  '2027-03-25':'Jueves Santo','2027-03-26':'Viernes Santo','2027-05-01':'Fiesta del Trabajo',
+  '2027-08-16':'Traslado de la Asunción','2027-10-12':'Fiesta Nacional de España',
+  '2027-11-01':'Todos los Santos','2027-12-06':'Día de la Constitución',
+  '2027-12-08':'Inmaculada Concepción','2027-12-25':'Navidad'
+};
+
 function annualVacationCalendar(year) {
   const today = day();
   const people = state.equipo.filter(t => t.active || state.ausencias.some(a =>
@@ -558,13 +573,17 @@ function annualVacationCalendar(year) {
     const offset = (new Date(month+'-01T00:00:00Z').getUTCDay()+6)%7;
     const end = new Date(Date.UTC(displayYear,displayMonth,0)).toISOString().slice(0,10);
     const weekdays = ['L','M','X','J','V','S','D'].map(d=>'<span class="cal-weekday">'+d+'</span>').join('');
-    const days = datesIn(month+'-01',end).map(date => {
+    const days = datesIn(month+'-01',end).map((date,index) => {
+      const weekend = (offset + index) % 7 >= 5;
+      const holiday = daganzoHolidays[date];
+      const dayClass = (weekend ? ' weekend' : '') + (holiday ? ' holiday' : '');
       const entries = [...(events.get(date)?.values() || [])].filter(selected);
-      const message = entries.map(e => nameOf(e.trainer)+' · '+e.type+
-        (isVacation(e.type) ? ' (saldo '+vacationYear(e)+')' : '')).join(' | ');
+      const message = [holiday && 'Festivo: '+holiday, weekend && 'Fin de semana',
+        ...entries.map(e => nameOf(e.trainer)+' · '+e.type+
+          (isVacation(e.type) ? ' (saldo '+vacationYear(e)+')' : ''))].filter(Boolean).join(' | ');
       const single = entries.length === 1 ? entries[0] : null;
       const fill = single ? (single.type === halfVacation ? ' half-mark' : isVacation(single.type) ? ' vacation-mark' : ' absence-mark') : '';
-      return '<div class="annual-day'+fill+'"'+(date === today ? ' aria-current="date"' : '')+(single ? ' style="--person-color:'+colorOf.get(single.trainer)+'"' : '')+(message ? ' title="'+esc(message)+'" aria-label="'+esc(date+': '+message)+'"' : '')+'>'+
+      return '<div class="annual-day'+dayClass+fill+'"'+(date === today ? ' aria-current="date"' : '')+(single ? ' style="--person-color:'+colorOf.get(single.trainer)+'"' : '')+(message ? ' title="'+esc(message)+'" aria-label="'+esc(date+': '+message)+'"' : '')+'>'+
         '<span>'+Number(date.slice(-2))+'</span><div class="annual-marks">'+(single ? [] : entries).map(e => {
           const style = e.type === halfVacation ? ' half-mark' : isVacation(e.type) ? '' : ' absence-mark';
           return '<span class="vacation-swatch'+style+'" style="--person-color:'+colorOf.get(e.trainer)+'"></span>';
@@ -581,7 +600,9 @@ function annualVacationCalendar(year) {
       '<span class="vacation-swatch"></span> Vacaciones</button>'+
     '<button type="button" class="calendar-type" data-calendar-type="absence" aria-pressed="'+!hiddenCalendarTypes.has('absence')+'">'+
       '<span class="vacation-swatch absence-mark"></span> Ausencias</button>'+
-    '<small><span class="vacation-swatch half-mark"></span> Medio día de vacaciones</small></div>'+
+    '<small><span class="vacation-swatch half-mark"></span> Medio día de vacaciones</small>'+
+    '<small><span class="vacation-swatch weekend"></span> Fin de semana</small>'+
+    '<small><span class="vacation-swatch holiday"></span> Festivo</small></div>'+
     '<div class="annual-months">'+months+'</div></section>';
 }
 

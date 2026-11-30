@@ -189,3 +189,10 @@ button[data-review-harbiz]{background:#bf3c20;border-color:#bf3c20;color:#fff}
 #syncStatus::before{content:"";width:8px;height:8px;flex:none;border-radius:50%;background:#f0bd54}
 #syncStatus[data-state="synced"]::before{background:#5acf92}
 #syncStatus:is([data-state="error"],[data-state="offline"])::before{background:#ff8290}
+
+:is(.annual-day,.vacation-swatch).weekend{background:#dce1e7}
+:is(.annual-day,.vacation-swatch).holiday{box-shadow:inset 0 -3px #bc4519}
+.annual-day.holiday:not(.weekend,.vacation-mark,.absence-mark,.half-mark),.vacation-swatch.holiday{background:#ffe8d4}
+.annual-day.weekend.vacation-mark{background:var(--person-color)}
+.annual-day.weekend.half-mark{background:linear-gradient(90deg,var(--person-color) 50%,#dce1e7 50%)}
+.annual-day.weekend.absence-mark{background-color:#dce1e7}
