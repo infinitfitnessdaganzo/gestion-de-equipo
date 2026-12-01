@@ -575,10 +575,11 @@ function annualVacationCalendar(year) {
     const weekdays = ['L','M','X','J','V','S','D'].map(d=>'<span class="cal-weekday">'+d+'</span>').join('');
     const days = datesIn(month+'-01',end).map((date,index) => {
       const weekend = (offset + index) % 7 >= 5;
-      const holiday = daganzoHolidays[date];
+      const companyHoliday = ['12-24','12-31'].includes(date.slice(5));
+      const holiday = companyHoliday ? 'Día libre de empresa' : daganzoHolidays[date];
       const dayClass = (weekend ? ' weekend' : '') + (holiday ? ' holiday' : '');
       const entries = [...(events.get(date)?.values() || [])].filter(selected);
-      const message = [holiday && 'Festivo: '+holiday, weekend && 'Fin de semana',
+      const message = [holiday && (companyHoliday ? holiday : 'Festivo: '+holiday), weekend && 'Fin de semana',
         ...entries.map(e => nameOf(e.trainer)+' · '+e.type+
           (isVacation(e.type) ? ' (saldo '+vacationYear(e)+')' : ''))].filter(Boolean).join(' | ');
       const single = entries.length === 1 ? entries[0] : null;
