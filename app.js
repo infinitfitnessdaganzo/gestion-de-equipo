@@ -328,6 +328,18 @@ function ratesFor(month) {
   return Object.fromEntries(rateKeys.map((key,i) => [key,entry.rates[key] / (packages[i].endsWith('2H') ? 8 : 4)]));
 }
 
+function scheduledRates() {
+  const currentMonth = day().slice(0,7);
+  const rows = (state.tarifas || []).filter(entry => entry.month > currentMonth)
+    .sort((a,b) => a.month.localeCompare(b.month))
+    .map(({month}) => [
+      esc(monthName(month)+' '+month.slice(0,4)),
+      ...rateKeys.map(key => hourlyMoney(ratesFor(month)[key])+' / h')
+    ]);
+  return table('Cambios de comisiones programados',['Desde',...packages],rows,
+    'No hay cambios de comisión por hora programados.',true);
+}
+
 function defaultTrainingsForMonth(m,month) {
   const start = month+'-01';
   const [year,number] = month.split('-').map(Number);
@@ -794,7 +806,7 @@ function render() {
         return '<tr><td>'+p+'</td><td>'+(rates ? hourlyMoney(rates[key])+' / h' : '—')+'</td><td>'+
           (bonus == null ? '—' : money(bonus))+'</td></tr>';
       }).join('')+'<tr><td>EP</td><td>'+money(epRate())+'</td><td>—</td></tr></tbody></table></div>'+
-      '<div class="sectionHead">'+bonusRequirements+'</div></section>';
+      '<div class="sectionHead">'+bonusRequirements+'</div></section>'+scheduledRates();
   }
 }
 
