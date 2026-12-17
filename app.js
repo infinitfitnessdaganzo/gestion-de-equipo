@@ -148,6 +148,8 @@ function monthData() {
 const epRate = () => state.tarifasExtra?.single ?? 2000;
 const bonusRequirements = '<p>La prima se paga una vez por asignación si el socio sigue activo con ese entrenador y modalidad el día 1 del segundo mes posterior al alta. Por ejemplo, un alta en septiembre genera la prima el 1 de noviembre. Se aplica desde noviembre de 2026.</p><p>Tras un cambio de modalidad sin interrupción, si ya se pagó una prima, se abona únicamente la diferencia positiva al seguir activo en la nueva modalidad el día 1 del tercer mes, contando el mes del cambio como el primero.</p>';
 const firstManagedMonth = '2026-11';
+const trialMonth = '2026-12';
+const firstPayrollMonth = '2027-01';
 const externalClose = (trainer,month) => !!trainer && month < firstManagedMonth &&
   !state.mesesAnterioresAbiertos?.some(m => m.trainer === trainer && m.month === month);
 const closedMonth = (trainer,month) =>
@@ -711,6 +713,11 @@ function render() {
         fmt.format(singles),'<strong>'+fmt.format(sum(rows)+singles)+'</strong>', '<strong>'+((closure ? !closure.ratesMissing && rows.every(r => r.pay != null) : ratesReady) ? money(payTotal(rows)+extraPay) : '—')+'</strong>',
         closure ? 'Cerrado' : externalClose(t.id,month) ? 'Cerrado fuera de la app' : 'Abierto'];
     });
+    const payrollStartNotice = month === trialMonth
+      ? '<div class="month-closure-notice"><strong>Diciembre de 2026 · Mes de pruebas</strong><p>El uso oficial para nóminas e informes empieza en enero de 2027.</p></div>'
+      : month === firstPayrollMonth
+        ? '<div class="month-closure-notice"><strong>Enero de 2027 · Primer mes de nómina oficial</strong><p>Para traer una corrección de diciembre de 2026 tendrás que confirmarla al guardarla.</p></div>'
+        : '';
     const closeActions = selectedTrainer ? '<div class="month-close-actions"><span>'+esc(monthName(month))+' '+esc(month.slice(0,4))+'</span>'+
       (lockedMonth ? action('report','cierres',selectedTrainer.id,'Ver cierre') :
         (ratesReady || month < firstManagedMonth ? action('closeMonth','cierres',selectedTrainer.id,'Cerrar mes') : '<small>Configura las comisiones</small>'))+
@@ -730,7 +737,7 @@ function render() {
       trainingMetrics(monthly,extras)+
       memberMovementMetric($('trainer').value,month)+
       payrollMetric(monthly,extras,(selectedClosure ? !selectedClosure.ratesMissing && monthly.every(r => r.pay != null) : ratesReady))+
-      '</div>'+closeActions+(lockedMonth ? monthClosureNotice(selectedClosure,month,start,end) : '')+table(trainingTitle,['Entrenador',...packages,'EP','Total entrenamientos','Total para nómina','Estado'],totals,
+      '</div>'+payrollStartNotice+closeActions+(lockedMonth ? monthClosureNotice(selectedClosure,month,start,end) : '')+table(trainingTitle,['Entrenador',...packages,'EP','Total entrenamientos','Total para nómina','Estado'],totals,
         'No hay entrenadores para esta selección.')+
       table('Socios entrenados en '+monthName(month),
         ['N.º socio','Socio','Paquete','Entrenamientos realizados','Mes anterior · '+monthName(previousMonth),'Comisión por hora','Comisión del mes','Nota',''],
@@ -1446,7 +1453,15 @@ $('recordForm').onsubmit = async event => {
   $('formError').hidden = true;
   saving = $('save').disabled = true;
   try {
-    await persist(change(new FormData(event.currentTarget)));
+    const next = change(new FormData(event.currentTarget));
+    if (editor.kind === 'correccionesNomina' && editor.month >= firstPayrollMonth) {
+      const correction = editor.id
+        ? next.correccionesNomina.find(item => item.id === editor.id)
+        : next.correccionesNomina.at(-1);
+      if (correction?.sourceMonth === trialMonth &&
+        !confirm('Diciembre de 2026 fue un mes de pruebas. El uso oficial empieza en enero de 2027. ¿Quieres trasladar esta corrección de '+money(correction.pay)+' a '+monthName(editor.month)+' de '+editor.month.slice(0,4)+'?')) return;
+    }
+    await persist(next);
     $('editor').close();
   } catch (error) {
     $('formError').textContent = error.message;
