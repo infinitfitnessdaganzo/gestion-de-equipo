@@ -213,7 +213,7 @@ function bonusEntries(trainer,month) {
       const details = bonusDetails(m,due,paid);
       if (!details) return [];
       const override = bonusOverride(m.id,trainer,month);
-      return [{id:m.id,kind:'prima',day:due,name:m.name,pay:override?.pay ?? details.amount,
+      return [{id:m.id,kind:'prima',day:due,code:m.code,name:m.name,pay:override?.pay ?? details.amount,
         concept:details.concept,automaticPay:details.amount,paid:details.paid,
         status:override?.status,note:override?.note}];
     });
@@ -237,9 +237,22 @@ function extrasFor(trainer,month) {
 
 const payTotal = rows => rows.reduce((total,row) => total + (row.pay ?? 0),0);
 
-function extraTable(extras,locked,compact = false,future = []) {
+function reportMember(person, rows = []) {
+  let code = person.code;
+  if (!code && person.kind === 'prima') {
+    code = rows.find(row => row.m.id === person.id)?.m.code;
+  }
+  if (!code && person.kind === 'correccion') {
+    const source = state.cierres?.find(c => c.month === person.sourceMonth && c.trainer === person.trainer);
+    code = source?.rows.find(row => 'paquete:'+row.m.id === person.sourceKey)?.m.code
+      || source?.extras?.find(e => e.kind === 'suelto' && 'ep:'+e.id === person.sourceKey)?.code;
+  }
+  return esc(person.name)+(code ? ' <small>(N.º '+esc(code)+')</small>' : '');
+}
+
+function extraTable(extras,locked,compact = false,future = [],rows = []) {
   return table('Primas por fidelidad y EP',['Fecha','Socio','Concepto','Importe',''],
-    [...extras.filter(e => e.kind !== 'correccion'),...future].map(e => [date(e.day),esc(e.name),
+    [...extras.filter(e => e.kind !== 'correccion'),...future].map(e => [date(e.day),compact ? reportMember(e,rows) : esc(e.name),
       esc(e.kind === 'suelto' ? 'EP' : e.concept)+(e.future ? ' · Prevista' : '')+(e.status === 'void' ? ' · Anulada' : e.status === 'custom' ? ' · Ajustada' : '')+
         (e.note ? '<br><small>'+esc(e.note)+'</small>' : ''),e.future ? esc(monthName(e.day.slice(0,7))+' '+e.day.slice(0,4)) : money(e.pay),
       locked || e.future ? '' : e.kind === 'suelto' ? action('edit','sueltos',e.id,'Editar')+action('remove','sueltos',e.id,'Eliminar') :
@@ -256,7 +269,7 @@ function correctionSources(trainer,month,editingId,includeUnavailable = false) {
         key:'paquete:'+m.id,code:m.code,name:m.name,label:packageName(m),count,unitRate,pay
       }));
       const singles = (c.extras || []).filter(e => e.kind === 'suelto').map(e => ({
-        key:'ep:'+e.id,name:e.name,label:'EP · '+date(e.day),count:1,unitRate:e.pay,pay:e.pay
+        key:'ep:'+e.id,code:e.code,name:e.name,label:'EP · '+date(e.day),count:1,unitRate:e.pay,pay:e.pay
       }));
       return [...packages,...singles].flatMap(row => {
         const used = existing.filter(e => e.sourceMonth === c.month && e.sourceKey === row.key);
@@ -303,7 +316,7 @@ function reportTotals(rows,extras,hasAmount) {
 function correctionTable(extras,locked,compact = false) {
   return table('Correcciones de meses anteriores',['Mes de origen','Socio','Modalidad','Sesiones al cerrar','Sesiones reales','Diferencia','Importe','Nota',''],
     extras.filter(e => e.kind === 'correccion').map(e => [
-      esc(e.sourceMonth),esc(e.name),esc(e.label),e.originalCount == null ? '—' : fmt.format(e.originalCount),
+      esc(e.sourceMonth),compact ? reportMember(e) : esc(e.name),esc(e.label),e.originalCount == null ? '—' : fmt.format(e.originalCount),
       e.actualCount == null ? '—' : fmt.format(e.actualCount),signedCount(-e.count),money(e.pay),esc(e.note || '—'),
       locked ? '' : action('edit','correccionesNomina',e.id,'Editar')+action('remove','correccionesNomina',e.id,'Eliminar')
     ]),'No hay correcciones en este mes.',compact);
@@ -879,9 +892,9 @@ function openEditor(kind, id, intent) {
       (historical ? '<p>Mes cerrado fuera de la app. El desglose se basa en los datos actuales.</p>' : '')+
       (!hasAmount && !closure && !historical ? '<p>Se guardarán las sesiones. Puedes configurar las comisiones de este mes en Opciones.</p>' : '')+
       table('Desglose',['Socio','Paquete','Entrenamientos realizados','Comisión por hora','Comisión del mes'],
-        rows.map(({m,count,unitRate,pay}) => [esc(m.name),packageName(m),
+        rows.map(({m,count,unitRate,pay}) => [reportMember(m),packageName(m),
           fmt.format(count),unitRate == null ? '—' : hourlyMoney(unitRate),pay == null ? '—' : money(pay)]),'El entrenador no tiene paquetes en este mes.',true)+
-      extraTable(extras,true,true)+correctionTable(extras,true,true)+reportTotals(rows,extras,hasAmount)+
+      extraTable(extras,true,true,[],rows)+correctionTable(extras,true,true)+reportTotals(rows,extras,hasAmount)+
       (closure || historical || !hasAmount ? '' : '<p>El cierre guarda el importe para nómina, incluidas las sesiones previstas hasta final de mes. Si el número real cambia, puedes regularizarlo en el mes siguiente con «Añadir corrección».</p>')+'</div>';
   }
   if (kind === 'correccionesNomina') {
@@ -902,7 +915,8 @@ function openEditor(kind, id, intent) {
   if (kind === 'sueltos') {
     $('editorTitle').textContent = id ? 'Editar EP' : 'Añadir EP';
     fields = trainer+input('Fecha','day',data.day || defaultDay,'date')+
-      input('Nombre del socio','name',data.name,'text','required maxlength="120"')+
+      input('N.º de socio (opcional)','code',data.code || '','text','maxlength="30"')+
+      input('Nombre y apellidos','name',data.name,'text','required maxlength="120"')+
       '<p class="wide">Importe para nómina: '+money(data.pay ?? epRate())+'</p>';
   }
   if (kind === 'tarifas') {
@@ -1164,7 +1178,7 @@ function change(form) {
       throw new Error('Elige un registro de un cierre anterior e indica el total real de sesiones.');
     }
     Object.assign(record,{trainer:target,month,sourceMonth:source.month,sourceKey:source.key,
-      name:source.name,label:source.label,originalCount:source.count,actualCount:actual,
+      code:source.code || '',name:source.name,label:source.label,originalCount:source.count,actualCount:actual,
       count:source.accounted-actual,pay:correctionPay(source,actual),note});
     next.correccionesNomina ??= [];
   }
@@ -1174,7 +1188,7 @@ function change(form) {
       throw new Error('El mes de este entrenador ya está cerrado.');
     }
     const pay = data.pay ?? epRate();
-    Object.assign(record,{trainer,name:value('name'),day:value('day'),pay});
+    Object.assign(record,{trainer,code:value('code'),name:value('name'),day:value('day'),pay});
     next.sueltos ??= [];
   }
   if (kind === 'tarifas') {
